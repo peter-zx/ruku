@@ -1,13 +1,14 @@
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""启动入口"""
+"""启动后端服务器"""
+
 import uvicorn
-from app.core.config import settings
+from app.main import app
 
 if __name__ == "__main__":
     uvicorn.run(
         "app.main:app",
-        host=settings.HOST,
-        port=settings.PORT,
-        reload=False,
-        log_level="info",
+        host="127.0.0.1",
+        port=9132,
+        reload=True
     )

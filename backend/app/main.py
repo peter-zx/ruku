@@ -13,16 +13,20 @@ BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 from app.core.config import settings
 from app.api.routes import router
+from app.core.database import init_db
 
 DIST_PATH = BASE_DIR.parent.parent / "frontend" / "dist"
 
 
 def create_app() -> FastAPI:
+    # 初始化数据库
+    init_db()
+    
     _app = FastAPI(title="产品清单管理系统", version="1.0.0")
 
     _app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=["http://localhost:5174"],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -35,6 +39,13 @@ def create_app() -> FastAPI:
     uploads_path = str(settings.UPLOADS_DIR)
     if os.path.exists(uploads_path):
         _app.mount("/uploads", StaticFiles(directory=uploads_path, html=False), name="uploads")
+        # 为原始图片和缩略图添加单独的路由
+        original_path = os.path.join(uploads_path, "original")
+        thumbnail_path = os.path.join(uploads_path, "thumbnail")
+        if os.path.exists(original_path):
+            _app.mount("/uploads/original", StaticFiles(directory=original_path, html=False), name="original")
+        if os.path.exists(thumbnail_path):
+            _app.mount("/uploads/thumbnail", StaticFiles(directory=thumbnail_path, html=False), name="thumbnail")
 
     # 前端静态文件（生产模式）
     if DIST_PATH.exists():

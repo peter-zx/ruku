@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: 'http://localhost:9132/api',
   timeout: 30000,
 })
 
@@ -49,12 +49,12 @@ export function importProducts(file) {
 
 // 导出产品 Excel（直接下载）
 export function getExportUrl() {
-  return '/api/export'
+  return 'http://localhost:9132/api/export'
 }
 
 // 下载导入模板
 export function getTemplateUrl() {
-  return '/api/template'
+  return 'http://localhost:9132/api/template'
 }
 
 export default api

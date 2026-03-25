@@ -127,9 +127,9 @@
                   <img v-if="form.imageUrl" :src="form.imageUrl" class="uploaded-img" />
                   <el-icon v-else class="img-uploader-icon"><Plus /></el-icon>
                 </el-upload>
-                <div class="upload-tip" v-if="!form.imageUrl">
-                  <span>支持 JPG/PNG/GIF/BMP/WebP</span>
-                  <span>点击上传产品图片</span>
+                <div class="upload-btn-group">
+                  <el-button size="small" @click="openCameraDialog" :icon="Camera">拍照</el-button>
+                  <span class="upload-tip" v-if="!form.imageUrl">支持 JPG/PNG</span>
                 </div>
                 <el-button v-if="form.imageUrl" type="danger" size="small" @click="removeImage">删除图片</el-button>
               </div>
@@ -178,13 +178,32 @@
         <el-button type="success" :loading="importing" @click="handleImport" :disabled="!importFile">开始导入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 相机拍照弹窗 -->
+    <el-dialog v-model="showCameraDialog" title="拍照" width="520px" :close-on-click-modal="true" @closed="closeCamera">
+      <div class="camera-container">
+        <div v-if="cameraDevices.length > 1" class="camera-select">
+          <el-select v-model="selectedCamera" placeholder="选择相机设备" @change="switchCamera">
+            <el-option v-for="device in cameraDevices" :key="device.deviceId" :label="device.label || '相机 ' + device.deviceId.slice(0,8)" :value="device.deviceId" />
+          </el-select>
+        </div>
+        <video ref="videoElement" autoplay playsinline class="camera-video"></video>
+        <canvas ref="canvasElement" style="display:none"></canvas>
+        <div v-if="cameraError" class="camera-error">{{ cameraError }}</div>
+        <div v-if="!cameraActive && !cameraError" class="camera-loading">正在启动相机...</div>
+      </div>
+      <template #footer>
+        <el-button @click="closeCamera">取消</el-button>
+        <el-button type="primary" @click="capturePhoto" :disabled="!cameraActive">拍照</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Refresh, Upload, UploadFilled, Download } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Refresh, Upload, UploadFilled, Download, Camera } from '@element-plus/icons-vue'
 import { getProducts, addProduct, updateProduct, deleteProduct, uploadImage, importProducts, getExportUrl } from './api/index.js'
 
 const products = ref([])
@@ -197,6 +216,15 @@ const formRef = ref(null)
 const showImportDialog = ref(false)
 const importing = ref(false)
 const importFile = ref(null)
+const cameraInput = ref(null)
+const showCameraDialog = ref(false)
+const videoElement = ref(null)
+const canvasElement = ref(null)
+const cameraActive = ref(false)
+const cameraError = ref('')
+const cameraDevices = ref([])
+const selectedCamera = ref('')
+let mediaStream = null
 
 const form = reactive({
   产品名称: '',
@@ -337,6 +365,120 @@ async function handleImageUpload({ file }) {
     form.imageFilename = null
     form._uploadFile = null
   }
+}
+
+async function openCameraDialog() {
+  showCameraDialog.value = true
+  cameraError.value = ''
+  cameraActive.value = false
+  cameraDevices.value = []
+  selectedCamera.value = ''
+  
+  await nextTick()
+  
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    const videoDevices = devices.filter(d => d.kind === 'videoinput')
+    cameraDevices.value = videoDevices
+    console.log('Available cameras:', videoDevices)
+    
+    if (videoDevices.length === 0) {
+      cameraError.value = '未找到任何相机设备'
+      return
+    }
+    
+    selectedCamera.value = videoDevices[0].deviceId
+    await startCamera(selectedCamera.value)
+  } catch (err) {
+    console.error('Enum devices error:', err)
+    cameraError.value = '无法枚举相机设备: ' + err.message
+  }
+}
+
+async function startCamera(deviceId) {
+  cameraError.value = ''
+  cameraActive.value = false
+  
+  if (mediaStream) {
+    mediaStream.getTracks().forEach(track => track.stop())
+    mediaStream = null
+  }
+  
+  try {
+    const constraints = {
+      video: deviceId ? { deviceId: { exact: deviceId } } : true,
+      audio: false
+    }
+    
+    mediaStream = await navigator.mediaDevices.getUserMedia(constraints)
+    
+    if (videoElement.value) {
+      videoElement.value.srcObject = mediaStream
+      cameraActive.value = true
+    }
+  } catch (err) {
+    console.error('Camera error:', err)
+    if (err.name === 'NotAllowedError') {
+      cameraError.value = '请允许访问相机权限'
+    } else if (err.name === 'NotFoundError') {
+      cameraError.value = '未找到相机设备，请确认 DroidCam 已连接'
+    } else if (err.name === 'NotReadableError') {
+      cameraError.value = '相机被其他程序占用，请关闭其他使用相机的应用'
+    } else {
+      cameraError.value = '无法访问相机: ' + err.message
+    }
+  }
+}
+
+async function switchCamera(deviceId) {
+  await startCamera(deviceId)
+}
+
+function closeCamera() {
+  if (mediaStream) {
+    mediaStream.getTracks().forEach(track => track.stop())
+    mediaStream = null
+  }
+  cameraActive.value = false
+  showCameraDialog.value = false
+  cameraDevices.value = []
+}
+
+async function capturePhoto() {
+  if (!videoElement.value || !canvasElement.value) return
+  
+  const video = videoElement.value
+  const canvas = canvasElement.value
+  
+  canvas.width = video.videoWidth
+  canvas.height = video.videoHeight
+  
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(video, 0, 0)
+  
+  canvas.toBlob(async (blob) => {
+    if (!blob) {
+      ElMessage.error('拍照失败')
+      return
+    }
+    
+    const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' })
+    
+    form._uploadFile = file
+    form.imageUrl = URL.createObjectURL(file)
+    
+    try {
+      const res = await uploadImage(file)
+      form.imageFilename = res.data.data.filename
+      ElMessage.success('拍照成功')
+      closeCamera()
+    } catch (e) {
+      ElMessage.error('图片上传失败')
+      form.imageUrl = null
+      form.imageFilename = null
+      form._uploadFile = null
+    }
+  }, 'image/jpeg', 0.9)
 }
 
 function removeImage() {
@@ -493,6 +635,47 @@ body {
   gap: 4px;
   font-size: 12px;
   color: #999;
+}
+
+.upload-btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.camera-container {
+  position: relative;
+  width: 100%;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.camera-video {
+  width: 100%;
+  display: block;
+}
+
+.camera-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #f56c6c;
+  text-align: center;
+  padding: 20px;
+}
+
+.camera-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+}
+
+.camera-select {
+  margin-bottom: 10px;
 }
 
 /* 导入区域 */

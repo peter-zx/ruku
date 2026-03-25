@@ -26,8 +26,18 @@ Thumbs.db
 *.xlsx
 *.et
 
+# 数据库
+*.db
+
 # 上传的图片
 backend/uploads/
 
+# 照片目录
+photo/
+
 # 日志文件
 *.log
+
+# 临时文件
+tmp/
+temp/

@@ -17,7 +17,9 @@ class Settings:
         self.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
         # 延迟导入避免循环依赖
         from .excel_manager import ExcelManager
+        from .image_processor import ImageProcessor
         self.excel_manager = ExcelManager(self.EXCEL_PATH, str(self.UPLOADS_DIR))
+        self.image_processor = ImageProcessor(str(self.UPLOADS_DIR))
 
 
 settings = Settings()
